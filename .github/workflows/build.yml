@@ -26,13 +26,13 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Create Android project
+      - name: Generate Android App
         shell: bash
         run: |
           mkdir -p app/src/main/java/com/boss/videowallpaper
           mkdir -p app/src/main/res/layout
           mkdir -p app/src/main/res/xml
-          mkdir -p app/src/main/res/drawable
+          mkdir -p app/src/main/res/values
 
           cat > settings.gradle <<'EOF'
           pluginManagement {
@@ -80,7 +80,11 @@ jobs:
 
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-feature android:name="android.software.live_wallpaper" android:required="false"/>
+
+              <uses-feature
+                  android:name="android.software.live_wallpaper"
+                  android:required="false"/>
+
               <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
 
               <application
@@ -102,9 +106,11 @@ jobs:
                       android:label="VideoLive Wallpaper"
                       android:permission="android.permission.BIND_WALLPAPER"
                       android:exported="true">
+
                       <intent-filter>
                           <action android:name="android.service.wallpaper.WallpaperService"/>
                       </intent-filter>
+
                       <meta-data
                           android:name="android.service.wallpaper"
                           android:resource="@xml/wallpaper"/>
@@ -114,31 +120,40 @@ jobs:
                       android:name=".WifiWidgetProvider"
                       android:label="Clock and Wi-Fi"
                       android:exported="true">
+
                       <intent-filter>
                           <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
                           <action android:name="com.boss.videowallpaper.REFRESH_WIFI"/>
                       </intent-filter>
+
                       <meta-data
                           android:name="android.appwidget.provider"
                           android:resource="@xml/widget_info"/>
                   </receiver>
+
               </application>
           </manifest>
           EOF
 
-          cat > app/src/main/res/xml/wallpaper.xml <<'EOF'
-          <wallpaper xmlns:android="http://schemas.android.com/apk/res/android"
-              android:description="@string/wallpaper_description"
-              android:settingsActivity="com.boss.videowallpaper.MainActivity"/>
-          EOF
-
-          cat > app/src/main/res/values_strings.tmp <<'EOF'
-          EOF
-          mkdir -p app/src/main/res/values
           cat > app/src/main/res/values/strings.xml <<'EOF'
           <resources>
-              <string name="wallpaper_description">Your gallery video as a live wallpaper</string>
+              <string name="wallpaper_description">Gallery Video Live Wallpaper</string>
           </resources>
+          EOF
+
+          cat > app/src/main/res/xml/wallpaper.xml <<'EOF'
+          <wallpaper xmlns:android="http://schemas.android.com/apk/res/android"
+              android:description="@string/wallpaper_description"/>
+          EOF
+
+          cat > app/src/main/res/xml/widget_info.xml <<'EOF'
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="150dp"
+              android:minHeight="100dp"
+              android:updatePeriodMillis="1800000"
+              android:initialLayout="@layout/wifi_widget"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen"/>
           EOF
 
           cat > app/src/main/res/layout/activity_main.xml <<'EOF'
@@ -146,6 +161,7 @@ jobs:
               android:layout_width="match_parent"
               android:layout_height="match_parent"
               android:background="#10131B">
+
               <LinearLayout
                   android:orientation="vertical"
                   android:padding="24dp"
@@ -172,7 +188,7 @@ jobs:
 
                   <Button
                       android:id="@+id/chooseVideo"
-                      android:text="Choose video from Gallery"
+                      android:text="Choose Video from Gallery"
                       android:layout_width="match_parent"
                       android:layout_height="wrap_content"/>
 
@@ -201,12 +217,13 @@ jobs:
                       android:layout_height="wrap_content"/>
 
                   <TextView
-                      android:text="Clock and Wi-Fi widget can be added from your Home Screen widgets menu."
+                      android:text="Add the Clock and Wi-Fi widget from your Home Screen Widgets menu."
                       android:textColor="#BBBBBB"
                       android:gravity="center"
                       android:padding="18dp"
                       android:layout_width="match_parent"
                       android:layout_height="wrap_content"/>
+
               </LinearLayout>
           </ScrollView>
           EOF
@@ -245,22 +262,11 @@ jobs:
           </LinearLayout>
           EOF
 
-          cat > app/src/main/res/xml/widget_info.xml <<'EOF'
-          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-              android:minWidth="150dp"
-              android:minHeight="100dp"
-              android:updatePeriodMillis="1800000"
-              android:initialLayout="@layout/wifi_widget"
-              android:resizeMode="horizontal|vertical"
-              android:widgetCategory="home_screen"/>
-          EOF
-
           cat > app/src/main/java/com/boss/videowallpaper/MainActivity.java <<'EOF'
           package com.boss.videowallpaper;
 
           import android.app.Activity;
           import android.app.WallpaperManager;
-          import android.appwidget.AppWidgetManager;
           import android.content.ComponentName;
           import android.content.Intent;
           import android.content.SharedPreferences;
@@ -272,10 +278,12 @@ jobs:
           import android.widget.Toast;
 
           public class MainActivity extends Activity {
+
               private static final int PICK_VIDEO = 101;
               private SharedPreferences prefs;
               private TextView selectedVideo;
-              private Switch muteSwitch, loopSwitch;
+              private Switch muteSwitch;
+              private Switch loopSwitch;
 
               @Override
               protected void onCreate(Bundle state) {
@@ -288,7 +296,10 @@ jobs:
                   loopSwitch = findViewById(R.id.loopSwitch);
 
                   String saved = prefs.getString("video", "");
-                  if (!saved.isEmpty()) selectedVideo.setText("Video selected");
+
+                  if (!saved.isEmpty()) {
+                      selectedVideo.setText("Video selected");
+                  }
 
                   muteSwitch.setChecked(prefs.getBoolean("mute", true));
                   loopSwitch.setChecked(prefs.getBoolean("loop", true));
@@ -300,29 +311,41 @@ jobs:
                       prefs.edit().putBoolean("loop", checked).apply());
 
                   Button choose = findViewById(R.id.chooseVideo);
+
                   choose.setOnClickListener(v -> {
                       Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                       intent.setType("video/*");
                       intent.addCategory(Intent.CATEGORY_OPENABLE);
-                      intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION |
-                                      Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                      intent.addFlags(
+                          Intent.FLAG_GRANT_READ_URI_PERMISSION |
+                          Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                      );
                       startActivityForResult(intent, PICK_VIDEO);
                   });
 
                   Button set = findViewById(R.id.setWallpaper);
+
                   set.setOnClickListener(v -> {
                       String video = prefs.getString("video", "");
+
                       if (video.isEmpty()) {
-                          Toast.makeText(this, "First select a video", Toast.LENGTH_SHORT).show();
+                          Toast.makeText(this, "First select a video",
+                              Toast.LENGTH_SHORT).show();
                           return;
                       }
-                      Intent intent = new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER);
-                      intent.putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+
+                      Intent intent = new Intent(
+                          WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER);
+
+                      intent.putExtra(
+                          WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
                           new ComponentName(this, VideoWallpaperService.class));
+
                       try {
                           startActivity(intent);
                       } catch (Exception e) {
-                          Toast.makeText(this, "Wallpaper preview unavailable", Toast.LENGTH_LONG).show();
+                          Toast.makeText(this, "Wallpaper preview unavailable",
+                              Toast.LENGTH_LONG).show();
                       }
                   });
               }
@@ -330,18 +353,20 @@ jobs:
               @Override
               protected void onActivityResult(int request, int result, Intent data) {
                   super.onActivityResult(request, result, data);
+
                   if (request == PICK_VIDEO && result == RESULT_OK && data != null) {
                       Uri uri = data.getData();
                       if (uri == null) return;
+
                       try {
                           getContentResolver().takePersistableUriPermission(
                               uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                          prefs.edit().putString("video", uri.toString()).apply();
-                          selectedVideo.setText("Video selected successfully");
-                          Toast.makeText(this, "Video saved", Toast.LENGTH_SHORT).show();
-                      } catch (Exception e) {
-                          Toast.makeText(this, "Could not save video permission", Toast.LENGTH_LONG).show();
-                      }
+                      } catch (Exception ignored) {}
+
+                      prefs.edit().putString("video", uri.toString()).apply();
+                      selectedVideo.setText("Video selected successfully");
+
+                      Toast.makeText(this, "Video saved", Toast.LENGTH_SHORT).show();
                   }
               }
           }
@@ -355,10 +380,9 @@ jobs:
           import android.media.MediaPlayer;
           import android.net.Uri;
           import android.content.SharedPreferences;
-          import android.os.Handler;
-          import android.os.Looper;
 
           public class VideoWallpaperService extends WallpaperService {
+
               @Override
               public Engine onCreateEngine() {
                   return new VideoEngine();
@@ -368,9 +392,7 @@ jobs:
                   implements SharedPreferences.OnSharedPreferenceChangeListener {
 
                   private MediaPlayer player;
-                  private boolean visible;
-                  private final Handler handler = new Handler(Looper.getMainLooper());
-                  private final Runnable starter = this::startVideo;
+                  private boolean visible = false;
 
                   VideoEngine() {
                       getSharedPreferences("wallpaper", MODE_PRIVATE)
@@ -380,48 +402,74 @@ jobs:
                   @Override
                   public void onVisibilityChanged(boolean isVisible) {
                       visible = isVisible;
-                      if (visible) startVideo();
-                      else pauseVideo();
+
+                      if (visible) {
+                          startVideo();
+                      } else {
+                          pauseVideo();
+                      }
                   }
 
                   @Override
-                  public void onSurfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+                  public void onSurfaceChanged(
+                      SurfaceHolder holder, int format, int width, int height) {
+
                       super.onSurfaceChanged(holder, format, width, height);
-                      if (visible) startVideo();
+                      releasePlayer();
+
+                      if (visible) {
+                          startVideo();
+                      }
                   }
 
                   @Override
                   public void onSurfaceDestroyed(SurfaceHolder holder) {
-                      pauseVideo();
+                      releasePlayer();
                       super.onSurfaceDestroyed(holder);
                   }
 
                   private void startVideo() {
-                      handler.removeCallbacks(starter);
-                      if (!visible || !getSurfaceHolder().getSurface().isValid()) return;
+                      if (!visible ||
+                          !getSurfaceHolder().getSurface().isValid() ||
+                          player != null) {
+                          return;
+                      }
 
-                      SharedPreferences p = getSharedPreferences("wallpaper", MODE_PRIVATE);
+                      SharedPreferences p =
+                          getSharedPreferences("wallpaper", MODE_PRIVATE);
+
                       String saved = p.getString("video", "");
-                      if (saved.isEmpty()) return;
 
-                      if (player != null && player.isPlaying()) return;
-                      releasePlayer();
+                      if (saved.isEmpty()) return;
 
                       try {
                           player = new MediaPlayer();
-                          player.setDataSource(VideoWallpaperService.this, Uri.parse(saved));
+
+                          player.setDataSource(
+                              VideoWallpaperService.this,
+                              Uri.parse(saved));
+
                           player.setSurface(getSurfaceHolder().getSurface());
                           player.setLooping(p.getBoolean("loop", true));
-                          float volume = p.getBoolean("mute", true) ? 0f : 1f;
+
+                          float volume =
+                              p.getBoolean("mute", true) ? 0f : 1f;
+
                           player.setVolume(volume, volume);
+
                           player.setOnPreparedListener(mp -> {
-                              if (visible) mp.start();
+                              if (visible) {
+                                  mp.start();
+                              }
                           });
+
                           player.setOnErrorListener((mp, what, extra) -> {
                               releasePlayer();
                               return true;
                           });
+
                           player.prepareAsync();
+
                       } catch (Exception e) {
                           releasePlayer();
                       }
@@ -430,34 +478,50 @@ jobs:
                   private void pauseVideo() {
                       if (player != null) {
                           try {
-                              if (player.isPlaying()) player.pause();
+                              if (player.isPlaying()) {
+                                  player.pause();
+                              }
                           } catch (Exception ignored) {}
                       }
                   }
 
                   private void releasePlayer() {
                       if (player != null) {
-                          try { player.release(); } catch (Exception ignored) {}
+                          try {
+                              player.release();
+                          } catch (Exception ignored) {}
                           player = null;
                       }
                   }
 
                   @Override
-                  public void onSharedPreferenceChanged(SharedPreferences p, String key) {
+                  public void onSharedPreferenceChanged(
+                      SharedPreferences p, String key) {
+
+                      if ("video".equals(key)) {
+                          releasePlayer();
+                          if (visible) startVideo();
+                          return;
+                      }
+
                       if (player == null) return;
+
                       if ("mute".equals(key)) {
-                          float volume = p.getBoolean("mute", true) ? 0f : 1f;
+                          float volume =
+                              p.getBoolean("mute", true) ? 0f : 1f;
                           player.setVolume(volume, volume);
                       }
-                      if ("loop".equals(key)) player.setLooping(p.getBoolean("loop", true));
-                      if ("video".equals(key)) startVideo();
+
+                      if ("loop".equals(key)) {
+                          player.setLooping(p.getBoolean("loop", true));
+                      }
                   }
 
                   @Override
                   public void onDestroy() {
-                      handler.removeCallbacksAndMessages(null);
                       getSharedPreferences("wallpaper", MODE_PRIVATE)
                           .unregisterOnSharedPreferenceChangeListener(this);
+
                       releasePlayer();
                       super.onDestroy();
                   }
@@ -471,39 +535,73 @@ jobs:
           import android.app.PendingIntent;
           import android.appwidget.AppWidgetManager;
           import android.appwidget.AppWidgetProvider;
+          import android.content.ComponentName;
           import android.content.Context;
           import android.content.Intent;
           import android.net.wifi.WifiManager;
           import android.widget.RemoteViews;
 
           public class WifiWidgetProvider extends AppWidgetProvider {
+
               @Override
-              public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
-                  for (int id : ids) update(context, manager, id);
+              public void onUpdate(
+                  Context context,
+                  AppWidgetManager manager,
+                  int[] ids) {
+
+                  for (int id : ids) {
+                      update(context, manager, id);
+                  }
               }
 
               @Override
               public void onReceive(Context context, Intent intent) {
                   super.onReceive(context, intent);
-                  if ("com.boss.videowallpaper.REFRESH_WIFI".equals(intent.getAction())) {
-                      AppWidgetManager manager = AppWidgetManager.getInstance(context);
-                      ComponentName component = new ComponentName(context, WifiWidgetProvider.class);
-                      for (int id : manager.getAppWidgetIds(component)) update(context, manager, id);
+
+                  if ("com.boss.videowallpaper.REFRESH_WIFI"
+                      .equals(intent.getAction())) {
+
+                      AppWidgetManager manager =
+                          AppWidgetManager.getInstance(context);
+
+                      ComponentName component =
+                          new ComponentName(context, WifiWidgetProvider.class);
+
+                      for (int id : manager.getAppWidgetIds(component)) {
+                          update(context, manager, id);
+                      }
                   }
               }
 
-              private void update(Context context, AppWidgetManager manager, int id) {
-                  RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.wifi_widget);
-                  WifiManager wifi = (WifiManager) context.getApplicationContext()
-                      .getSystemService(Context.WIFI_SERVICE);
+              private void update(
+                  Context context,
+                  AppWidgetManager manager,
+                  int id) {
+
+                  RemoteViews views = new RemoteViews(
+                      context.getPackageName(),
+                      R.layout.wifi_widget);
+
+                  WifiManager wifi = (WifiManager)
+                      context.getApplicationContext()
+                          .getSystemService(Context.WIFI_SERVICE);
+
                   boolean enabled = wifi != null && wifi.isWifiEnabled();
-                  views.setTextViewText(R.id.wifiStatus, enabled ? "Wi-Fi: ON" : "Wi-Fi: OFF");
+
+                  views.setTextViewText(
+                      R.id.wifiStatus,
+                      enabled ? "Wi-Fi: ON" : "Wi-Fi: OFF");
 
                   Intent refresh = new Intent(context, WifiWidgetProvider.class);
                   refresh.setAction("com.boss.videowallpaper.REFRESH_WIFI");
+
                   PendingIntent pending = PendingIntent.getBroadcast(
-                      context, id, refresh,
-                      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                      context,
+                      id,
+                      refresh,
+                      PendingIntent.FLAG_UPDATE_CURRENT |
+                      PendingIntent.FLAG_IMMUTABLE);
+
                   views.setOnClickPendingIntent(R.id.refreshWifi, pending);
                   manager.updateAppWidget(id, views);
               }
